@@ -1,4 +1,4 @@
-from app import Classifier, SupportVectorClassifier, DTC,NeigbhorClassifier, SGD, GBC
+from app import Classifier, SupportVectorClassifier, DTC,NeigbhorClassifier, SGD, GBC,GaussianProcess
 import pandas as pd
 
 data=pd.read_csv("data.csv")
@@ -6,7 +6,7 @@ x=data.iloc[:,0]
 y=data.iloc[:,1]
 
 
-a=GBC(embeding='tfidf')
+a=GaussianProcess(embeding='tfidf')
 a.fit(x,y)
 print("Prediction :\t",a.predict('I am Khan'))
 # print("Proba:\t",a.predict_proba())
