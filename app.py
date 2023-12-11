@@ -2274,9 +2274,281 @@ class GaussianProcess():
         print("Error in getting precision score:\n",str(e))
 
 
+from sklearn.cluster import KMeans
+# KMeans
+class NMeans():
+  def __init__(self,n_clusters=8, *, init='k-means++', n_init='warn', max_iter=300, tol=0.0001, verbose=0, random_state=None, copy_x=True, algorithm='lloyd',  embeding='count',n=1,stop='english', 
+  punc=True, extraction=True,rare_words=0,normalization_method=None):
+        self.n_clusters=n_clusters
+        self.init=init
+        self.n_init=n_init
+        self.max_iter=max_iter
+        self.tol=tol
+        self.verbose=verbose
+        self.random_state=random_state
+        self.copy_x=copy_x
+        self.algorithm=algorithm
+    
+        self.embeding = embeding
+        self.n = n
+        self.stop = stop
+        self.punc = punc
+        self.extraction = extraction
+        self.rare_words = rare_words
+        self.normalization_method = normalization_method
 
+        ########### Self Variables #################
+        self.is_count_done = False
+        self.is_tfidf_done = False
+        self.is_first_time = True
+
+  def stemming(self,x):
+    nltk.download('punkt')  # this must be commented letter
+    punkt_path = nltk.data.find('tokenizers/punkt')
+    # print("Punctuation Downloaded", punkt_path)
+
+    stemmed_documtn=[]
+    for text in x:
+      words = word_tokenize(text)
+      porter = PorterStemmer()
+      stemmed_words = [porter.stem(word) for word in words]
+      stemmed_text = ' '.join(stemmed_words)
+      stemmed_documtn.append(stemmed_text)
+    #print(stemmed_documtn)
+    return stemmed_documtn
+
+  def lemitization(self,x):
+    lemmatizer = WordNetLemmatizer()
+    lemmitize_sentences=[]
+    for sentence in x:
+      words = word_tokenize(sentence)
+      lemmatized_words = [lemmatizer.lemmatize(word) for word in words]
+      lemmatized_sentence = ' '.join(lemmatized_words)
+      lemmitize_sentences.append(lemmatized_sentence)
+    #print("Lemmatized sentence:", lemmitize_sentences)
+    # print("Lemmetization done")
+    return lemmitize_sentences
+
+  def stop_words(self,x):
+    nltk.download('stopwords')
+    stop_words = set(stopwords.words(self.stop))
+    nltk.download('punkt') #comment out letter
+    processed_dataset = []
+    for document in x:
+        words = word_tokenize(document)
+        filtered_words = [word.lower() for word in words if word.lower() not in stop_words]
+        processed_dataset.append(' '.join(filtered_words))
+    #print("stop  words removed : ", processed_dataset)
+    # print("Stop words done")
+    return processed_dataset
+
+  def extraction_func(self,x):
+    expanded_contract = []
+    for i in x:
+      expanded_text = contractions.fix(i)
+      expanded_contract.append(expanded_text)
+    #print("Expanded Contract:\n", expanded_contract)
+    # print("Extraction done")
+    return expanded_contract
+  
+  def remove(self,x):
+    def remove_punctuation(sentence):
+        translator = str.maketrans("", "", string.punctuation)
+        sentence_without_punct = sentence.translate(translator)
+        return sentence_without_punct
+    def remove_special_characters(sentence):
+      cleaned_sentence = re.sub(r'[^a-zA-Z0-9\s]', '', sentence)
+      return cleaned_sentence
+    sentences_without_punct = [remove_punctuation(sentence) for sentence in x]
+    sentences_without_special_chars = [remove_special_characters(sentence) for sentence in sentences_without_punct]
+    #print(sentences_without_special_chars)
+    # print("Punctuation done")
+    return sentences_without_special_chars
+
+  def rare_word_removal(self,phrase_list,y):
+    word_list = [word for phrase in phrase_list for word in phrase.split()]
+    word_counts = Counter(word_list)
+    tcount=0
+    tcount_lst=[]
+    elementlst=[]
+    for word,count in word_counts.items():
+      tcount=count+tcount
+      tcount_lst.append(count)
+      elementlst.append(word)
+    percent=list(np.array(tcount_lst)/tcount)
+    words=[elementlst[i] for i,j in enumerate(percent) if j<=self.rare_words]
+    cleaned_data=[]
+    for i in phrase_list:
+        i=i.split()
+        ele=[word for word in i if not word in words]
+        ele=' '.join(ele)
+        cleaned_data.append(ele)
+    dataframe=pd.DataFrame({'text':cleaned_data, 'label':y})
+    dataframe.drop_duplicates(inplace=True)
+    dataframe.dropna(inplace=True)
+    # print("Rare words done")
+    return dataframe
+
+  def countvectorizer(self,x):
+    if self.is_count_done:
+      X = self.vectorizer.transform(x)
+      # print("Testing Shape:\t",X.shape)
+    else:
+      self.vectorizer = CountVectorizer(ngram_range=(self.n, self.n))
+      X = self.vectorizer.fit_transform(x)
+      # print("Training shape:\t",X.shape)
+      self.is_count_done = True
+
+    # print("CountVectorizer")
+    return X
+
+  def tfidf(self,x):
+    if self.is_tfidf_done:
+      tfidf_matrix = self.tfidf_vectorizer.transform(x)
+      # print("Testing Shape:\t",tfidf_matrix)
+
+    else:
+      self.tfidf_vectorizer = TfidfVectorizer()
+      tfidf_matrix = self.tfidf_vectorizer.fit_transform(x)
+      # print("Training Shape:\t",tfidf_matrix.shape)
+      self.is_tfidf_done = True
+
+    # print("TFIDF")
+    return tfidf_matrix
+  
+  
+  def preprocessing(self,x,y):
+    self.res=x
+    self.y = y
+
+    try:
+      if self.normalization_method=="L":
+          #  print("lemitization")
+          self.res=self.lemitization(self.res)
+      elif self.normalization_method =="S":
+          #  print("stemming")
+          self.res=self.stemming(self.res)
+      elif self.normalization_method ==None:
+          raise ValueError("No Normalization is Applied!")
+      else:
+          raise ValueError("Invalid normalization method!")
+
+    except Exception as e:
+      print(str(e))
+
+    try:
+      if self.stop:
+          # print("remove stop words")
+          self.res=self.stop_words(self.res)
+    except Exception as e:
+          print("Error Occured in Removing Stopwords:\n",str(e))
+
+    try:
+      if self.extraction==True:
+          #  print("extraction ture")
+          self.res=self.extraction_func(self.res)
+    except Exception as e:
+       print("Error Occured in Contraction:\n",str(e))
+
+    try:
+      if self.punc==True:
+              # print("punctuation true")
+              self.res=self.remove(self.res)
+    except Exception as e:
+       print("Error Occured in Punctuation Removal:\n",str(e))
+
+    try:
+      if  self.rare_words > 0:
+          #  print("remove rare words : ", self.rare_words)
+          self.res=self.rare_word_removal(self.res,self.y)
+          x=self.res.iloc[:,0].tolist()
+          self.y=self.res.iloc[:,1].tolist()
+          self.res=x
+    except Exception as e:
+       print("Error Occured in Removing Rare Words:\n",str(e))
+
+    try:
+      if self.embeding=="count":
+          #  print("count")
+           self.res=self.countvectorizer(self.res)
+
+      elif self.embeding=="tfidf":
+          #  print("tfidf")
+           self.res=self.tfidf(self.res)
+    
+      # Word2Vec Logic Here ... 
+      else:
+        print("error message embedding!!!!")
+
+    except Exception as e:
+       print("Error Occured in Embedding:\n",str(e))
+
+  def fit(self,x,y):
+
+    # do preprocessing
+    self.preprocessing(x,y)
+
+    print("Model is being trained")
+    print("PREPROCESSED X:\n", self.res)
+    print("PREPROCESSED Y:\n",self.y)
+    # train the model
+    self.clf = KMeans(n_clusters=self.n_clusters, init=self.init,n_init=self.n_init, max_iter=self.max_iter, tol=self.tol, verbose=self.verbose, random_state=self.random_state, copy_x=self.copy_x, algorithm=self.algorithm)
+    self.clf.fit(self.res)
+
+    if self.is_first_time:
+      # store the score
+      self.predicted_labels = self.clf.predict(self.res)
+      # track the actual y for the scores metrics
+      self.actual_labels = self.y
+      # stores the score 
+      self.classifier_score = accuracy_score(self.actual_labels,self.predicted_labels)
+      self.is_first_time = False
+
+    print("Model was fitted")
+
+  def predict(self,*x:list):
+    # print("In Predict")
+    x_len = len(x)
+    arr = np.zeros((x_len,))
+
+    self.preprocessing(x,arr)
+  
+    # returns the predictions
+    return self.clf.predict(self.res)
+
+
+  def score(self):
+    return self.classifier_score
+
+  def export_model(self,path='', model_name=''):
+    try:
+      if path and model_name:
+          # save the model
+          if not os.path.exists(path):
+                os.makedirs(path)
+
+             # Save the model
+          with open(os.path.join(path, model_name + '.joblib'), 'wb') as file:
+                joblib.dump(self.clf, file)
+                print(f"Your model has been saved to {os.path.join(path, model_name)}")
+
+    except Exception as e:
+        print("Error Occured during exporting the model:\nThis may be due to invalid path. Try to enter valid path:\n", str(e))        
+
+  def get_centroids(self):
+    return self.clf.cluster_centers_
       
+  def get_labels(self):
+    return self.clf.labels_
 
-      
+  def get_inertia(self):
+    return self.clf.inertia_
 
+  def get_n_iterations(self):
+    return self.clf.n_iter_
+
+  def get_n_features(self):
+    return self.clf.n_features_in_
+
+  
 
